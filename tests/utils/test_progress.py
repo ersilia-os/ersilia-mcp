@@ -3,6 +3,7 @@
 import asyncio
 import logging
 import time
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -67,7 +68,7 @@ def test_first_report_is_immediate_even_for_a_fast_call():
     ctx = FakeContext()
     assert _run(ctx, _slow, 0, "quick", interval=5.0) == "quick"
     assert len(ctx.reports) == 1
-    progress_value, total, message = ctx.reports[0]
+    _, total, message = ctx.reports[0]
     assert total is None
     assert message.startswith("Fetching eos3b5e (")
     assert ctx.infos == []
@@ -79,7 +80,7 @@ def test_slow_call_reports_strictly_increasing_progress():
     assert _run(ctx, _slow, 0.45) == "done"
     values = [p for p, _, _ in ctx.reports]
     assert len(values) >= 3
-    assert all(b > a for a, b in zip(values, values[1:]))
+    assert all(b > a for a, b in pairwise(values))
     assert all(total is None for _, total, _ in ctx.reports)
 
 
@@ -146,7 +147,7 @@ def test_countable_progress_is_determinate_and_still_increasing():
     assert determinate[0][0] == 1000
     assert "1000/2500 inputs" in determinate[0][2]
     values = [p for p, _, _ in ctx.reports]
-    assert all(b > a for a, b in zip(values, values[1:]))
+    assert all(b > a for a, b in pairwise(values))
     assert any(1000 < p < 1001 for p, _, _ in determinate)  # nudged heartbeat
 
 

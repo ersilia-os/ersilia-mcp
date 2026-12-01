@@ -181,7 +181,7 @@ class ErsiliaLogHandler(logging.Handler):
                 self._reporter.stage("Pulling image from DockerHub")
             else:
                 self._reporter.stage(text)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110
             pass  # a progress bug must never break Ersilia's logging
 
 

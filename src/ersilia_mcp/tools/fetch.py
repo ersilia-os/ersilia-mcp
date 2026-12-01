@@ -14,7 +14,7 @@ def register(mcp: FastMCP) -> None:
     """Register the model tools on the MCP server."""
 
     @mcp.tool(timeout=900.0)
-    async def fetch_model(model: str) -> bool:
+    async def fetch_model(model: str) -> dict:
         """Fetch a model from the Ersilia model hub. This can take a few minutes.
 
         Safe to call on an already-fetched model (it returns immediately), so
@@ -27,14 +27,15 @@ def register(mcp: FastMCP) -> None:
 
         Returns
         -------
-        bool
-            True if fetched, False otherwise.
+        dict
+            ``status`` is ``"ok"`` with ``model`` and ``fetched`` (``True``), or
+            ``"error"`` with an ``error`` message.
         """
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, fetch_model_helper, model)
 
     @mcp.tool(timeout=10.0)
-    async def check_model_fetched(model: str) -> bool:
+    async def check_model_fetched(model: str) -> dict:
         """Check if a model is fetched from the Ersilia model hub.
 
         Parameters
@@ -44,8 +45,9 @@ def register(mcp: FastMCP) -> None:
 
         Returns
         -------
-        bool
-            True if fetched, False otherwise.
+        dict
+            ``status`` is ``"ok"`` with ``fetched`` (``True`` or ``False``), or
+            ``"error"`` with an ``error`` message if the check itself failed.
         """
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, check_model_fetched_helper, model)

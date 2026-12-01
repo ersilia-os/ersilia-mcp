@@ -25,11 +25,14 @@ from ersilia_mcp.tools.isaura import (
     isaura_writer,
 )
 from ersilia_mcp.utils.logging import logger
+from ersilia_mcp.utils.stdio_guard import StdoutGuard
 
 mcp = FastMCP("ersilia-mcp")
 # Log how long every tool call takes (e.g. "Tool 'predict' completed in 812.40ms")
 # to our own logger, so durations land in ~/eos/mcp/logs and on stderr.
 mcp.add_middleware(DetailedTimingMiddleware(logger=logger))
+# Ersilia prints to stdout, which is the protocol channel over stdio.
+mcp.add_middleware(StdoutGuard())
 close.register(mcp)
 delete.register(mcp)
 fetch.register(mcp)

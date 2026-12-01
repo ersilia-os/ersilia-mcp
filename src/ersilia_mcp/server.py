@@ -6,6 +6,7 @@ subprocess.
 """
 
 from fastmcp import FastMCP
+from fastmcp.server.middleware.timing import DetailedTimingMiddleware
 
 from ersilia_mcp.tools import (
     close,

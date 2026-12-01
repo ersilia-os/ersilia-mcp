@@ -37,7 +37,7 @@ poetry install --all-extras
 - When CI fails with dependency resolution errors
 - Periodically (e.g., quarterly) to pick up security patches
 
-## Client Setup & Registration
+## MCP Client Setup & Registration
 
 This MCP server has been tested mainly on Claude (specifically using Claude Code), but it can be used with any model provider or host (Gemini, ChatGPT, Claude) that supports local stdio MCP servers.
 
@@ -46,6 +46,7 @@ This MCP server has been tested mainly on Claude (specifically using Claude Code
 Currently, we only have dedicated setup and registration documentation for:
 - [Claude Code Setup Guide](docs/mcp_setup/claude_code.md)
 - [Gemini Setup Guide](docs/mcp_setup/gemini.md)
+- [Ollama (Qwen3) Setup Guide](docs/mcp_setup/ollama.md)
 
 We would love to receive documentation updates and setup guides for other MCP clients and platforms. If you have successfully integrated this server with other environments, please feel free to submit a pull request with new client guides! See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
@@ -62,6 +63,24 @@ You should see `ersilia-mcp: ... - ✔ Connected`.
 
 For a full step-by-step walkthrough of automatic vs. manual registration, caveats, and extension setups, refer to the [Claude Code Setup Guide](docs/mcp_setup/claude_code.md).
 
+### Using the Ollama (Local LLM) Codespace
+
+If you opened this repo in the `ersilia-mcp-local-llm` devcontainer config (`.devcontainer/ollama/`), Ollama, `ollmcp` (in its own `ollmcp` conda env, separate from `ersilia-mcp`'s own dependencies), and `qwen3:1.7b` are already installed/pulled by the time the container finishes creating, and the Ollama daemon is started automatically on every attach.
+
+The one step that's still manual: start `ollmcp` yourself once the codespace is ready, from any directory:
+```bash
+ersilia-chat
+```
+This is a shell alias the devcontainer adds to `~/.bashrc`. It runs `conda run --no-capture-output -n ollmcp ollmcp --model qwen3:1.7b` from the repo root.
+
+See the [Ollama (Qwen3) Setup Guide](docs/mcp_setup/ollama.md) for the full walkthrough, including upgrading to the larger `qwen3:4b` model.
+
+### Authenticating Claude Code in the Claude Codespace
+
+The default devcontainer (`.devcontainer/devcontainer.json`) installs Claude Code but doesn't configure authentication, so it prompts for an interactive OAuth login on first run — awkward in a fresh Codespace.
+
+To skip that prompt, set `ANTHROPIC_API_KEY` as a [Codespaces secret](https://docs.github.com/en/codespaces/managing-your-codespaces/managing-encrypted-secrets-for-your-codespace-or-codespaces) scoped to this repository (GitHub → Settings → Codespaces → "New secret", value from the [Anthropic Console](https://console.anthropic.com/)). Codespaces injects secrets as environment variables automatically, and Claude Code uses `ANTHROPIC_API_KEY` directly instead of prompting for OAuth whenever it's set. Never commit the key itself to the repo.
+
 ## Starting the server locally
 
 After registering, Claude should automatically start the MCP server as a subprocess.
@@ -77,8 +96,23 @@ ersilia-mcp
 
 TODO: Remove CLI commands as we add new mcp tools
 
-The `inspect_isaura_cache` tool checks to see which inputs are cached in the [Isaura](https://github.com/ersilia-os/isaura) store (a MinIO instance managed
-by Isaura over Docker). Docker must be running.
+Five tools use the [Isaura](https://github.com/ersilia-os/isaura) store (a
+MinIO instance managed by Isaura over Docker) which needs to be running. Docker must be running.
+
+| Tool                               | Purpose                                                         |
+| ---------------------------------- | --------------------------------------------------------------- |
+| `inspect_isaura_cache`             | Counts which inputs are cached, without retrieving anything.    |
+| `read_precalculations_from_isaura` | Retrieves the cached subset and writes it to a CSV.             |
+| `write_precalculations_to_isaura`  | Stores a results CSV in the cache.                              |
+| `persist_isaura_data`              | Routes rows from a project bucket into `isaura-public`/`isaura-private`. |
+| `remove_from_isaura`               | Removes specific inputs from a model/version in a bucket.       |
+
+`persist_isaura_data` takes `model`, a required `bucket` (the project bucket to
+persist from) and `version`. `remove_from_isaura` takes `model`, `input_data`
+(a CSV path or a comma/newline-separated string), a required `bucket` and
+`version`, and reports `num_removed` and `num_not_found`. Removal is
+destructive. To delete a whole model/version or project bucket, use the CLI:
+`isaura destroy -pn myproject -m eos3b5e -v v1` (or `isaura destroy -pn myproject`).
 
 Start the local store — this creates the reserved `isaura-public` and
 `isaura-private` buckets:
@@ -88,19 +122,12 @@ isaura engine                # show Docker + MinIO status
 isaura configure --test-credentials   # verify local (and cloud) connectivity
 ```
 
-The store is empty on first start. Populate it by writing model outputs (the
-CSV must have an `input` or `smiles` column — e.g. the output of the `predict`
-tool):
-```bash
-isaura write -i data/eos3b5e_output.csv -m eos3b5e -v v1 -pn isaura-public
-```
-
 Stop the store when you're done:
 ```bash
 isaura engine --stop
 ```
-
-> After editing tool code, reinstall (`pip install -e .`) and reconnect the MCP
+> [!NOTE]
+> After editing tool code, restart and reconnect the MCP
 > server (`/mcp reconnect` in the client) so the running subprocess picks up
 > the changes — otherwise it keeps serving the previously imported code.
 
@@ -127,8 +154,19 @@ These test the MCP tools and utilities with mocked Ersilia API calls. Safe to ru
 ```bash
 poetry run pytest -v -m integration
 ```
+> [!NOTE]
+> It is not recommended to run these tests locally. See [CI/CD](#cicd) for info on the GitHub Action that runs these tests.
 
-These call the live Ersilia Model Hub APIs to validate the full model lifecycle (search, fetch, serve, generate_inputs, predict, close, delete) against real data. Note: fetching models can populate `~/eos/repository/`, so clean up afterwards if needed.
+These call the live Ersilia Model Hub APIs to validate the full model lifecycle (fetch, check, serve, generate_inputs, predict, cache, inspect, read, remove, persist, close, delete) against real data. Fetching models can populate `~/eos/repository/`, so clean up afterwards if needed.
+
+The cache/inspect/read steps need a running Isaura store, so start it first (see [Isaura precalculation store](#isaura-precalculation-store)):
+```bash
+isaura engine --start
+poetry run pytest -v -m integration
+isaura engine --stop
+```
+
+The lifecycle test writes its predictions into the `isaura-public` bucket, so the store accumulates rows across runs. Its remove/persist steps use a throwaway `mcp-it-*` project bucket (made with `isaura create -pn <name> --access private`) that is destroyed afterwards.
 
 ## CI/CD
 

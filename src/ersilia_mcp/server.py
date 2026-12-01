@@ -16,7 +16,13 @@ from ersilia_mcp.tools import (
     search,
     serve,
 )
-from ersilia_mcp.tools.isaura import isaura_inspect
+from ersilia_mcp.tools.isaura import (
+    isaura_inspect,
+    isaura_persist,
+    isaura_reader,
+    isaura_remove,
+    isaura_writer,
+)
 from ersilia_mcp.utils.logging import logger
 
 mcp = FastMCP("ersilia-mcp")
@@ -27,7 +33,11 @@ generate_inputs.register(mcp)
 predict.register(mcp)
 search.register(mcp)
 serve.register(mcp)
+isaura_reader.register(mcp)
 isaura_inspect.register(mcp)
+isaura_writer.register(mcp)
+isaura_persist.register(mcp)
+isaura_remove.register(mcp)
 
 
 def main() -> None:

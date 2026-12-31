@@ -65,22 +65,26 @@ def search_catalog(query: str, limit: int = DEFAULT_LIMIT) -> str:
     limit = max(1, min(limit, MAX_LIMIT))
     try:
         url = urljoin(ERSILIA_SEARCH_API_BASE_URI, "/search")
-        params = {"text": query, "all_statuses": False, "limit": limit}
+        # The API's "count" is the number of results it returns, not the number
+        # of matches in the catalog, so it cannot say whether anything was left
+        # out. Asking for one more than is needed does: a surplus result means
+        # there are further matches, and it is dropped before formatting.
+        params = {"text": query, "all_statuses": False, "limit": limit + 1}
         response = requests.get(url, params=params, timeout=10)
         response.raise_for_status()
         data = response.json()
-        count = data.get("count", 0)
-        if count == 0:
+        results = data.get("results", [])
+        if not results:
             logger.info("No results found for query '%s'", query)
             return f"No results found for query '{query}'."
-        results = data.get("results", [])
-        lines = format_search_results(results)
+        has_more = len(results) > limit
+        lines = format_search_results(results[:limit])
         logger.success("Found %d results for query '%s'", len(lines), query)
         if not lines:
             return f"No results found for query '{query}'."
-        if count > len(lines):
+        if has_more:
             lines.append(
-                f"Showing {len(lines)} of {count} matches; refine the query "
+                f"Showing the first {len(lines)} matches; refine the query "
                 "or raise limit to see more."
             )
         return "\n".join(lines)
